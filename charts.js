@@ -3,11 +3,14 @@
   To add an airport: copy one entry in CHARTS, change the fields, and keep
   every number exactly as printed on the current official chart.
   status: "ready" shows the breakdown; "pending" shows a placeholder tab.
+  sample: true labels the tab as a sample; image: the chart picture shown in the
+  corner viewer and sent along with questions (keep it the same edition).
 */
 window.CHARTS = [
   {
     id: "KHHR",
-    status: "ready",
+    status: "ready", sample: true,
+    image: "charts/khhr-loc25.jpg",
     chartType: "Instrument Approach", authority: "FAA",
     title: "LOC RWY 25", airport: "Jack Northrop Fld/Hawthorne Muni, Hawthorne CA", ident: "KHHR",
     edition: "Amdt 12C 27JAN22 · SW-3", validFrom: "2024-02-22", validTo: "2024-03-21",
@@ -50,12 +53,5 @@ window.CHARTS = [
       "The inop table doesn't apply. Lights out doesn't raise your mins."
     ],
     unreadable: []
-  },
-  {
-    id: "KSAN",
-    status: "pending",
-    title: "San Diego Intl",
-    airport: "San Diego Intl, San Diego CA",
-    note: "Breakdown coming soon. It will be added from the current FAA chart."
   }
 ];

@@ -30,6 +30,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.55 var(--f-body);
@@ -135,7 +136,7 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
 .status.err { color: var(--bad); }
 .ask { background: var(--panel); border: 1px solid var(--rule); border-radius: var(--r); padding: 16px 18px; display: grid; gap: 10px; }
 .ask h3 { font-size: 22px; font-weight: 600; }
-.answer { white-space: pre-wrap; max-width: 72ch; }
+.answer { max-width: 72ch; }
 .answer:empty { display: none; }
 .foot { font-size: 12px; color: var(--ink-soft); max-width: 80ch; }
 @media (prefers-reduced-motion: no-preference) { .seg { animation: rise .35s ease-out both; } }
@@ -155,9 +156,62 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
 .sites a span { font-size: 12.5px; color: var(--ink-soft); }
 .sites a:hover, .sites a:focus-visible { background: var(--chip); outline: none; }
 .sites a[aria-current="page"] { background: var(--chip); }
+
+/* minimised chart in the top-left corner; expands into a full-screen viewer */
+.mini { position: fixed; z-index: 30; top: 12px; left: max(12px, env(safe-area-inset-left, 0px)); width: 100px; padding: 0; display: grid; overflow: hidden;
+  background: #fff; color: var(--ink); border: 1.5px solid var(--rule); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.2); cursor: zoom-in; }
+.mini img { display: block; width: 100%; height: 132px; object-fit: cover; object-position: top center; }
+.mini-cap { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 4px 0; font: 600 12px/1.2 var(--f-body); background: var(--panel); border-top: 1px solid var(--rule); }
+.mini-cap svg { width: 12px; height: 12px; }
+.mini:hover { border-color: var(--accent); }
+.mini:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
+@media (min-width: 761px) and (max-width: 1400px) { body.has-mini .wrap { padding-left: 124px; } }
+@media (max-width: 760px) {
+  .mini { width: 62px; } .mini img { height: 80px; } .mini-cap { font-size: 10.5px; }
+  body.has-mini .top { padding-left: 76px; }
+}
+.viewer { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #0b1016; color: #e6ebf2; }
+.viewer[hidden] { display: none; }
+.vbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px max(16px, env(safe-area-inset-left, 0px)); padding-top: max(10px, env(safe-area-inset-top, 0px)); }
+.vbar h2 { font-size: 22px; font-weight: 600; color: #fff; overflow-wrap: anywhere; }
+.vtools { display: flex; align-items: center; gap: 6px; }
+.vtools .mono { min-width: 46px; text-align: center; font-size: 13px; }
+.vbtn { min-width: 38px; padding: 7px 10px; font-size: 16px; line-height: 1; background: #1f2937; border-color: #3a4657; color: #fff; }
+.vbtn.wide { font-size: 14px; }
+.vbtn:hover { border-color: #8ab4f0; }
+.vstage { overflow: auto; overscroll-behavior: contain; cursor: grab; touch-action: pan-x pan-y; display: grid; }
+.vstage.drag { cursor: grabbing; }
+.vstage img { display: block; margin: auto; background: #fff; max-width: none; user-select: none; -webkit-user-drag: none; }
+.vhint { margin: 0; padding: 6px 16px calc(8px + env(safe-area-inset-bottom, 0px)); font-size: 12px; color: #9aa6b8; text-align: center; }
+body.viewing { overflow: hidden; }
+
+.askhint { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.answer p { margin: 0 0 8px; } .answer p:last-child { margin-bottom: 0; }
+.answer ul { margin: 0 0 8px; padding-left: 20px; } .answer li { margin: 3px 0; }
+.answer.wait { color: var(--ink-soft); }
+.answer.err { color: var(--bad); }
 </style>
 </head>
 <body>
+<!-- Minimised chart: always in the top-left corner while a chart is open; click to expand. -->
+<button type="button" class="mini" id="mini" hidden aria-haspopup="dialog" aria-controls="viewer">
+  <img id="miniImg" alt="">
+  <span class="mini-cap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Expand</span>
+</button>
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="viewerTitle" hidden>
+  <div class="vbar">
+    <h2 id="viewerTitle">Chart</h2>
+    <div class="vtools">
+      <button type="button" class="vbtn" id="vOut" aria-label="Zoom out">−</button>
+      <span class="mono" id="vPct" aria-live="polite">100%</span>
+      <button type="button" class="vbtn" id="vIn" aria-label="Zoom in">+</button>
+      <button type="button" class="vbtn wide" id="vFit">Fit</button>
+      <button type="button" class="vbtn wide" id="vClose">Close</button>
+    </div>
+  </div>
+  <div class="vstage" id="vStage"><img id="viewerImg" alt=""></div>
+  <p class="vhint">Scroll the wheel or pinch to zoom · drag to pan · Esc to close</p>
+</div>
 <div class="wrap">
   <div class="topbar">
     <details class="sites" id="sites">
@@ -201,6 +255,7 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
 
   <section class="ask" id="askBox" hidden>
     <h3>Ask about this chart</h3>
+    <p class="askhint" id="askHint">Claude answers from the chart itself and the breakdown above.</p>
     <div class="row">
       <input type="text" id="q" maxlength="500" placeholder="e.g. What happens if I lose the DME?" style="flex:1 1 260px">
       <button id="askBtn">Ask</button>
@@ -230,6 +285,95 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
     document.addEventListener("keydown", e => { if (e.key === "Escape" && d.open) { d.open = false; d.querySelector("summary").focus(); } });
   })();
 
+  /* ---------- chart viewer: minimised copy in the corner, full-screen when expanded ---------- */
+  const mini = $("mini"), viewer = $("viewer"), stage = $("vStage"), vImg = $("viewerImg");
+  let chartView = null, zoom = 1, lastFocus = null;
+  function showChart(src, title) {
+    chartView = src ? { src, title: title || "Chart" } : null;
+    mini.hidden = !chartView; document.body.classList.toggle("has-mini", !!chartView);
+    if (!chartView) { if (!viewer.hidden) closeViewer(); return; }
+    if ($("miniImg").getAttribute("src") !== src) $("miniImg").src = src;
+    mini.setAttribute("aria-label", `Expand the chart: ${chartView.title}`); mini.title = `Expand ${chartView.title}`;
+    if (!viewer.hidden) { $("viewerTitle").textContent = chartView.title; if (vImg.getAttribute("src") !== src) vImg.src = src; }
+  }
+  const fitW = () => { const iw = vImg.naturalWidth || 1, ih = vImg.naturalHeight || 1; return Math.max(50, Math.min((stage.clientWidth - 16) / iw, (stage.clientHeight - 16) / ih) * iw); };
+  function setZoom(z, cx, cy) {
+    const r = stage.getBoundingClientRect(), old = vImg.getBoundingClientRect();
+    // the point of the chart under the cursor (or the centre) stays put while zooming
+    const ax = (cx ?? r.left + r.width / 2), ay = (cy ?? r.top + r.height / 2);
+    const fx = old.width ? (ax - old.left) / old.width : .5, fy = old.height ? (ay - old.top) / old.height : .5;
+    zoom = Math.max(1, Math.min(6, z));
+    vImg.style.width = Math.round(fitW() * zoom) + "px";
+    const now = vImg.getBoundingClientRect();
+    stage.scrollLeft += (now.left + fx * now.width) - ax; stage.scrollTop += (now.top + fy * now.height) - ay;
+    $("vPct").textContent = Math.round(zoom * 100) + "%";
+    $("vOut").disabled = zoom <= 1; $("vIn").disabled = zoom >= 6;
+  }
+  function openViewer() {
+    if (!chartView) return;
+    lastFocus = document.activeElement;
+    $("viewerTitle").textContent = chartView.title;
+    viewer.hidden = false; document.body.classList.add("viewing");
+    const go = () => setZoom(1);
+    if (vImg.getAttribute("src") !== chartView.src) { vImg.onload = go; vImg.src = chartView.src; } else go();
+    $("vClose").focus();
+  }
+  function closeViewer() {
+    viewer.hidden = true; document.body.classList.remove("viewing");
+    if (lastFocus && lastFocus !== document.body && document.contains(lastFocus) && !lastFocus.closest("[hidden]")) lastFocus.focus();
+    else if (!mini.hidden) mini.focus();
+  }
+  mini.addEventListener("click", openViewer);
+  $("vClose").onclick = closeViewer;
+  $("vFit").onclick = () => setZoom(1);
+  $("vIn").onclick = () => setZoom(zoom * 1.4);
+  $("vOut").onclick = () => setZoom(zoom / 1.4);
+  stage.addEventListener("wheel", e => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.18 : 1 / 1.18), e.clientX, e.clientY); }, { passive: false });
+  stage.addEventListener("dblclick", e => setZoom(zoom > 1 ? 1 : 2.5, e.clientX, e.clientY));
+  // drag to pan (mouse, pen or one finger); two fingers pinch to zoom
+  const pts = new Map(); let pinch = null;
+  stage.style.touchAction = "none";
+  stage.addEventListener("pointerdown", e => { if (e.button > 0) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId); stage.classList.add("drag");
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: zoom }; } });
+  stage.addEventListener("pointermove", e => { const p = pts.get(e.pointerId); if (!p) return;
+    if (pts.size === 1) { stage.scrollLeft -= e.clientX - p.x; stage.scrollTop -= e.clientY - p.y; }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()]; setZoom(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2); } });
+  const lift = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) stage.classList.remove("drag"); };
+  stage.addEventListener("pointerup", lift); stage.addEventListener("pointercancel", lift);
+  window.addEventListener("resize", () => { if (!viewer.hidden) setZoom(zoom); });
+  document.addEventListener("keydown", e => {
+    if (viewer.hidden) return;
+    if (e.key === "Escape") { e.preventDefault(); closeViewer(); }
+    else if (e.key === "+" || e.key === "=") setZoom(zoom * 1.4);
+    else if (e.key === "-") setZoom(zoom / 1.4);
+    else if (e.key === "Tab") { // keep focus inside the viewer
+      const f = [...viewer.querySelectorAll("button:not(:disabled)")]; const i = f.indexOf(document.activeElement);
+      e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+    }
+  });
+
+  /* PDFs are previewed by drawing their first page with pdf.js, loaded only when needed. */
+  let pdfjsP = null;
+  const loadPdfjs = () => pdfjsP || (pdfjsP = new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; res(window.pdfjsLib); };
+    s.onerror = () => { pdfjsP = null; rej(new Error("pdf.js didn't load")); };
+    document.head.append(s);
+  }));
+  async function pdfPreview(file) {
+    const lib = await loadPdfjs();
+    const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const pg = await doc.getPage(1); const v0 = pg.getViewport({ scale: 1 });
+    const vp = pg.getViewport({ scale: Math.min(4, 2400 / Math.max(v0.width, v0.height)) });
+    const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: x, viewport: vp }).promise;
+    return c;
+  }
+  const canvasUrl = (c, maxSide) => { const k = Math.min(1, maxSide / Math.max(c.width, c.height)); if (k === 1) return c.toDataURL("image/jpeg", .88);
+    const s = document.createElement("canvas"); s.width = Math.round(c.width * k); s.height = Math.round(c.height * k); s.getContext("2d").drawImage(c, 0, 0, s.width, s.height); return s.toDataURL("image/jpeg", .88); };
+
 
   function parseDate(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); return m ? new Date(+m[1], m[2] - 1, +m[3], 23, 59) : null; }
 
@@ -256,6 +400,7 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
     hero.append(el("div", "eyebrow", [d.authority, d.chartType].filter(Boolean).join(" · ") || "Chart"));
     hero.append(el("h2", null, [d.ident, d.title].filter(Boolean).join("  ")));
     const meta = el("div", "meta");
+    if (d.sample) meta.append(el("span", "pill mag", "Sample breakdown"));
     if (d.airport) meta.append(el("span", "pill", d.airport));
     if (d.edition) meta.append(el("span", "pill mag", d.edition));
     const to = parseDate(d.validTo);
@@ -327,7 +472,7 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
     const nav = $("tabs");
     CHARTS.forEach(c => {
       const a = el("a"); a.href = "#" + c.id; a.dataset.id = c.id;
-      a.append(el("b", null, c.id), el("span", null, c.status === "ready" ? c.title : "Coming soon"));
+      a.append(el("b", null, c.id), el("span", null, c.status !== "ready" ? "Coming soon" : (c.sample ? "Sample · " : "") + c.title));
       nav.append(a);
     });
     const up = el("a", "up"); up.href = "#UPLOAD"; up.dataset.id = "UPLOAD";
@@ -373,21 +518,31 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
     return { name: file.name, preview: c, files };
   }
 
+  let fileSeq = 0;
   async function onFile(file) {
     if (!file) return;
     $("fileName").textContent = file.name; $("fileHint").textContent = "Preparing…";
     $("go").disabled = true; setStatus("Reading the file…");
+    // a new chart replaces the old one and its breakdown; only the most recently picked file counts
+    const mine = ++fileSeq;
+    current = null; decoded = null; setAsk(null); $("result").replaceChildren(); showChart(null);
     try {
-      current = await prepare(file);
+      const prepared = await prepare(file);
+      if (!prepared.preview) { try { prepared.preview = await pdfPreview(file); } catch { /* the PDF still decodes; it just has no picture */ } }
+      if (mine !== fileSeq) return;
+      current = prepared;
       const th = $("thumb");
       if (current.preview) {
         const p = current.preview, s = document.createElement("canvas"), k = 240 / p.height;
         s.width = Math.max(1, Math.round(p.width * k)); s.height = 240; s.getContext("2d").drawImage(p, 0, 0, s.width, s.height);
         th.style.backgroundImage = `url(${s.toDataURL("image/jpeg", 0.7)})`; th.textContent = "";
+        current.view = canvasUrl(p, 2400);
+        if (location.hash.toUpperCase() === "#UPLOAD") showChart(current.view, file.name);
       } else { th.style.backgroundImage = ""; th.textContent = "PDF"; }
       $("fileHint").textContent = current.files.length > 1 ? `Ready · ${current.files.length} views (full + zoomed)` : "Ready";
       $("go").disabled = false; setStatus("Ready. Hit Decode chart.");
     } catch (e) {
+      if (mine !== fileSeq) return;
       current = null; $("fileHint").textContent = "Pick a different file."; setStatus(e.message || "Couldn't read that file.", true);
     }
   }
@@ -410,13 +565,16 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
 
   $("go").onclick = async () => {
     if (!current) return;
-    $("go").disabled = true; $("askBox").hidden = true;
+    $("go").disabled = true; setAsk(null);
     setStatus("Reading the chart closely… this usually takes 30–90 seconds.");
     try {
-      const data = await post(API + "/decode", { files: current.files, context: $("ctx").value.trim() });
+      const sent = current;
+      const data = await post(API + "/decode", { files: sent.files, context: $("ctx").value.trim() });
+      if (current !== sent) return;   // a different file was picked while this one was decoding
       decoded = data.breakdown;
       render(Object.assign({ status: "ready" }, decoded));
-      $("askBox").hidden = false; $("answer").textContent = "";
+      if (current.view) showChart(current.view, [decoded.ident, decoded.title].filter(Boolean).join(" ") || current.name);
+      setAsk({ files: async () => sent.files, breakdown: decoded });
       const left = typeof data.remaining === "number" ? ` ${data.remaining} decode${data.remaining === 1 ? "" : "s"} left today.` : "";
       setStatus("Done. Double-check every number against the official chart." + left);
     } catch (e) {
@@ -424,16 +582,52 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
     } finally { $("go").disabled = !current; }
   };
 
+  /* ---------- questions about the open chart ---------- */
+  // askCtx: { files: () => Promise<files sent with the question>, breakdown } for the chart on screen, or null.
+  let askCtx = null, askSeq = 0;
+  function setAsk(ctx) {
+    askCtx = ctx; askSeq++;
+    $("askBox").hidden = !ctx; $("answer").replaceChildren(); $("answer").className = "answer"; $("askBtn").disabled = false;
+  }
+  const sampleFiles = new Map();   // sample id -> its chart image as an API file
+  function filesForSample(d) {
+    if (!sampleFiles.has(d.id)) sampleFiles.set(d.id, fetch(d.image).then(r => { if (!r.ok) throw new Error(); return r.blob(); }).then(b64FromBlob)
+      .then(data => [{ mediaType: "image/jpeg", data, label: `${d.id} ${d.title} chart` }])
+      .catch(() => { sampleFiles.delete(d.id); throw new Error("The sample chart image couldn't be loaded. Check your connection and try again."); }));
+    return sampleFiles.get(d.id);
+  }
+  // Answers use light markdown (**bold**, "- " bullets, blank-line paragraphs); build it as DOM, never as HTML.
+  function inline(parent, text) {
+    String(text).split(/(\*\*[^*]+\*\*)/g).forEach(p => { if (/^\*\*[^*]+\*\*$/.test(p)) parent.append(el("strong", null, p.slice(2, -2))); else if (p) parent.append(document.createTextNode(p)); });
+  }
+  function renderAnswer(md) {
+    const a = $("answer"); a.className = "answer"; a.replaceChildren();
+    let ul = null, para = [];
+    const flush = () => { if (para.length) { const p = el("p"); inline(p, para.join(" ")); a.append(p); para = []; } };
+    String(md || "").split(/\r?\n/).forEach(line => {
+      const t = line.trim(), m = /^(?:[-*•]|\d+[.)])\s+(.*)/.exec(t);
+      if (m) { flush(); if (!ul) { ul = el("ul"); a.append(ul); } const li = el("li"); inline(li, m[1]); ul.append(li); }
+      else if (!t) { flush(); ul = null; }
+      else { ul = null; para.push(t.replace(/^#+\s*/, "")); }
+    });
+    flush();
+    if (!a.childNodes.length) a.textContent = "No answer came back. Try asking again.";
+  }
   async function ask() {
-    const q = $("q").value.trim();
-    if (!q || !current || !decoded) return;
-    const a = $("answer"); a.textContent = "Thinking…"; $("askBtn").disabled = true;
-    try { a.textContent = (await post(API + "/ask", { files: current.files, breakdown: decoded, question: q })).answer; }
-    catch (e) { a.textContent = e.message; }
-    finally { $("askBtn").disabled = false; }
+    const q = $("q").value.trim(), a = $("answer");
+    if (!askCtx) return;
+    if (!q) { a.className = "answer err"; a.textContent = "Type a question first."; $("q").focus(); return; }
+    const seq = askSeq, ctx = askCtx;
+    a.className = "answer wait"; a.textContent = "Thinking… this usually takes 5–30 seconds."; $("askBtn").disabled = true;
+    try {
+      const files = await ctx.files();
+      const r = await post(API + "/ask", { files, breakdown: ctx.breakdown, question: q });
+      if (seq === askSeq) renderAnswer(r.answer);
+    } catch (e) { if (seq === askSeq) { a.className = "answer err"; a.textContent = e.message; } }
+    finally { if (seq === askSeq) $("askBtn").disabled = false; }
   }
   $("askBtn").onclick = ask;
-  $("q").addEventListener("keydown", e => { if (e.key === "Enter") ask(); });
+  $("q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); ask(); } });
 
   function route() {
     const want = decodeURIComponent(location.hash.slice(1)).toUpperCase();
@@ -442,15 +636,18 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
     const id = isUpload ? "UPLOAD" : d && d.id;
     document.querySelectorAll("#tabs a").forEach(a => { if (a.dataset.id === id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     $("upload").hidden = !isUpload;
-    $("askBox").hidden = !(isUpload && decoded);
     if (isUpload) {
       document.title = "Decode your chart · Chart Decoder";
       if (decoded) render(Object.assign({ status: "ready" }, decoded)); else $("result").replaceChildren();
+      showChart(current && current.view, decoded ? [decoded.ident, decoded.title].filter(Boolean).join(" ") : current && current.name);
+      setAsk(current && decoded ? { files: async () => current.files, breakdown: decoded } : null);
       return;
     }
     if (!d) return;
     document.title = d.status === "ready" ? `${d.id} ${d.title} · Chart Decoder` : "Chart Decoder";
     render(d);
+    showChart(d.image || null, `${d.id} ${d.title}`);
+    setAsk(d.image && d.status === "ready" ? { files: () => filesForSample(d), breakdown: d } : null);
   }
 
   buildTabs();
