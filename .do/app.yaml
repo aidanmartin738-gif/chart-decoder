@@ -1,4 +1,5 @@
 # DigitalOcean App Platform spec for Chart Decoder.
+# Browser calls from other sites: set ALLOWED_ORIGINS on "api" (comma-separated; defaults to the IFR Plate Trainer site).
 # Apply with: doctl apps update 0fd3f093-973c-4437-a2b3-0949c6667071 --spec .do/app.yaml
 # NOTE: the ANTHROPIC_API_KEY secret is set in the control panel, not here.
 # Applying this file replaces the app's env settings, so re-check that the key

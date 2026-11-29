@@ -14,6 +14,8 @@ const LIMITS = {
 };
 const MAX_BODY = 25 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+// Other sites allowed to call this API from the browser (the Chart Decoder page is also served inside the IFR Plate Trainer site).
+const ALLOWED_ORIGINS = new Set(String(process.env.ALLOWED_ORIGINS || "https://ifr-plate-trainer-xyeij.ondigitalocean.app").split(",").map(s => s.trim()).filter(Boolean));
 
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
@@ -192,6 +194,12 @@ async function handleAsk(req, res, ip) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const origin = String(req.headers.origin || "");
+  if (ALLOWED_ORIGINS.has(origin)) { res.setHeader("access-control-allow-origin", origin); res.setHeader("vary", "origin"); }
+  if (req.method === "OPTIONS") {
+    if (ALLOWED_ORIGINS.has(origin)) { res.setHeader("access-control-allow-methods", "GET, POST"); res.setHeader("access-control-allow-headers", "content-type"); res.setHeader("access-control-max-age", "86400"); }
+    res.writeHead(204); return res.end();
+  }
   const path = (req.url || "/").split("?")[0].replace(/^\/api(?=\/|$)/, "") || "/";
   try {
     if (req.method === "GET" && (path === "/" || path === "/health")) {

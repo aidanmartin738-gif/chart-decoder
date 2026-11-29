@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Chart Decoder</title>
+<script>if (location.pathname === "/decoder") location.replace("/decoder/" + location.search + location.hash);</script>
 <meta name="description" content="FAA and EASA approach charts broken down into plain-English briefing segments.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -139,10 +140,35 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
 .foot { font-size: 12px; color: var(--ink-soft); max-width: 80ch; }
 @media (prefers-reduced-motion: no-preference) { .seg { animation: rise .35s ease-out both; } }
 @keyframes rise { from { transform: translateY(6px); } to { transform: none; } }
+/* site switcher: a dropdown that moves between the IFR tools */
+.topbar { display: flex; justify-content: flex-end; padding-top: 14px; margin-bottom: -16px; }
+.sites { position: relative; }
+.sites summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1.5px solid var(--rule); border-radius: 8px; padding: 6px 12px; font: 600 16px/1.2 var(--f-display); letter-spacing: .05em; text-transform: uppercase; color: var(--ink); }
+.sites summary::-webkit-details-marker { display: none; }
+.sites summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.sites[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.sites summary:hover { border-color: var(--accent); }
+.sites summary:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
+.sites ul { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; min-width: 300px; margin: 0; padding: 6px; list-style: none; background: var(--panel); border: 1.5px solid var(--rule); border-radius: var(--r); box-shadow: 0 10px 28px rgba(0,0,0,.18); }
+.sites a { display: grid; gap: 1px; padding: 8px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; }
+.sites a b { font: 600 18px/1.1 var(--f-display); letter-spacing: .03em; }
+.sites a span { font-size: 12.5px; color: var(--ink-soft); }
+.sites a:hover, .sites a:focus-visible { background: var(--chip); outline: none; }
+.sites a[aria-current="page"] { background: var(--chip); }
 </style>
 </head>
 <body>
 <div class="wrap">
+  <div class="topbar">
+    <details class="sites" id="sites">
+      <summary>IFR Tools</summary>
+      <ul>
+        <li><a id="trainerLink" href="https://ifr-plate-trainer-xyeij.ondigitalocean.app/"><b>Approach Plate Trainer</b><span>Brief plates and fly land-or-go-around scenarios</span></a></li>
+        <li><a href="#" aria-current="page"><b>Chart Decoder</b><span>Any FAA or EASA chart in plain English</span></a></li>
+      </ul>
+    </details>
+  </div>
+
   <header class="top">
     <div>
       <h1>Chart <span>Decoder</span></h1>
@@ -192,6 +218,18 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
   const arr = v => Array.isArray(v) ? v : [];
   const CHARTS = arr(window.CHARTS);
+  /* ---------- site switcher ---------- */
+  // Served inside the trainer site at /decoder/: link back with a relative path and send API calls to the decoder's own server.
+  const IN_TRAINER = /^\/decoder(\/|$)/.test(location.pathname);
+  const API = IN_TRAINER ? "https://chart-decoder-wwl3w.ondigitalocean.app/api" : "/api";
+  (() => {
+    const d = $("sites"); if (!d) return;
+    if (IN_TRAINER) $("trainerLink").href = "/";
+    d.querySelector("a[aria-current]").addEventListener("click", e => { e.preventDefault(); d.open = false; });
+    document.addEventListener("click", e => { if (d.open && !d.contains(e.target)) d.open = false; });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && d.open) { d.open = false; d.querySelector("summary").focus(); } });
+  })();
+
 
   function parseDate(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); return m ? new Date(+m[1], m[2] - 1, +m[3], 23, 59) : null; }
 
@@ -375,7 +413,7 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
     $("go").disabled = true; $("askBox").hidden = true;
     setStatus("Reading the chart closely… this usually takes 30–90 seconds.");
     try {
-      const data = await post("/api/decode", { files: current.files, context: $("ctx").value.trim() });
+      const data = await post(API + "/decode", { files: current.files, context: $("ctx").value.trim() });
       decoded = data.breakdown;
       render(Object.assign({ status: "ready" }, decoded));
       $("askBox").hidden = false; $("answer").textContent = "";
@@ -390,7 +428,7 @@ button:focus-visible { outline: 2px solid var(--magenta); outline-offset: 2px; }
     const q = $("q").value.trim();
     if (!q || !current || !decoded) return;
     const a = $("answer"); a.textContent = "Thinking…"; $("askBtn").disabled = true;
-    try { a.textContent = (await post("/api/ask", { files: current.files, breakdown: decoded, question: q })).answer; }
+    try { a.textContent = (await post(API + "/ask", { files: current.files, breakdown: decoded, question: q })).answer; }
     catch (e) { a.textContent = e.message; }
     finally { $("askBtn").disabled = false; }
   }
