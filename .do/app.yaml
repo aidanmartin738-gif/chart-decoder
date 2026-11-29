@@ -1,0 +1,38 @@
+# DigitalOcean App Platform spec for Chart Decoder.
+# Apply with: doctl apps update 0fd3f093-973c-4437-a2b3-0949c6667071 --spec .do/app.yaml
+# NOTE: the ANTHROPIC_API_KEY secret is set in the control panel, not here.
+# Applying this file replaces the app's env settings, so re-check that the key
+# is still present on the "api" component after any update from this file.
+name: chart-decoder
+static_sites:
+  - name: site
+    git:
+      repo_clone_url: https://github.com/aidanmartin738-gif/chart-decoder.git
+      branch: main
+    source_dir: /
+    index_document: index.html
+services:
+  - name: api
+    git:
+      repo_clone_url: https://github.com/aidanmartin738-gif/chart-decoder.git
+      branch: main
+    source_dir: /api
+    environment_slug: node-js
+    run_command: npm start
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    health_check:
+      http_path: /health
+ingress:
+  rules:
+    - component:
+        name: api
+      match:
+        path:
+          prefix: /api
+    - component:
+        name: site
+      match:
+        path:
+          prefix: /
